@@ -1,0 +1,28 @@
+{
+  "name": "bons-commande-galaxy",
+  "version": "1.0.0",
+  "description": "Application installable (téléphone et ordinateur) pour créer, faire valider, imprimer et enregistrer les bons de commande dans Google Sheets. Elle fonctionne hors ligne : les bons sont gardés sur l'appareil et envoyés au Sheet quand la connexion revient.",
+  "scripts": {
+    "dev": "vite",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meiddiel/bons-commande-galaxy.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/meiddiel/bons-commande-galaxy/issues"
+  },
+  "homepage": "https://github.com/meiddiel/bons-commande-galaxy#readme",
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  },
+  "private": true
+}
