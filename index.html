@@ -421,8 +421,8 @@ function docHTML(b){
     </table>
   </div>
   <div class="d-visas">
-    <div><b>Visa du demandeur</b>Nom : ${esc(b.demandeur)}<br>Date :</div>
-    <div><b>Visa de la direction</b>Nom : ${b.statut === "Approuvé" ? esc(b.revue.par) : ""}<br>Date : ${b.statut === "Approuvé" ? dFr((b.revue.date || "").slice(0, 10)) : ""}${stamp}</div>
+    <div><b>Visa du demandeur</b>Nom : ${esc(b.demandeur)}<br>Date : ${b.statut === "Approuvé" ? dFr((b.revue.date || "").slice(0, 10)) : ""}${stamp}</div>
+    <div><b>Visa de la direction</b>Nom :<br>Date :</div>
   </div>
   <div class="d-foot"><span>${esc(S.site)}</span><i>${esc(S.slogan)}</i><span>${esc(S.tel)}</span></div>
   </div>`;
