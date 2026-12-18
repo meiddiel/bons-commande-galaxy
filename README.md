@@ -46,6 +46,8 @@ Après une mise à jour des fichiers, changez `VERSION` dans `sw.js` pour forcer
 - Un bon *Approuvé* peut être annulé avec **Annuler le bon approuvé** (nom et motif obligatoires). L'annulation est définitive : le tampon disparaît, *ANNULÉ* s'imprime en filigrane et le `Journal` garde la trace de l'approbation et de l'annulation.
 - Chaque action (création, soumission, revue) est enregistrée dans l'onglet `Journal`, avec l'auteur et le commentaire.
 
+**Synchronisation** : l'application relit le Sheet toutes les 30 secondes quand elle est affichée, et dès qu'on y revient. Si deux personnes agissent sur le même bon, la première action arrivée dans le Sheet est gardée ; l'autre personne voit un message et peut refaire la sienne.
+
 **Impression** : bouton *Imprimer / PDF*, sur une page A4. Les mentions *BROUILLON*, *EN REVUE*, *REJETÉ* ou *ANNULÉ* s'impriment en filigrane. Un bon approuvé porte un tampon avec le nom et la date. Pensez à cocher « Graphiques d'arrière-plan » dans la boîte d'impression si les couleurs n'apparaissent pas.
 
 **Calculs** : montant par ligne = Qté × PU × (1 − remise), arrondi à l'ariary. Ensuite : Total HT, TVA, TTC, moins l'avoir = Net à payer. Le montant en lettres est généré automatiquement.
