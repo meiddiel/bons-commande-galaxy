@@ -326,8 +326,14 @@ function refreshSyncLabel(){
   setSync(pending ? "idle" : "ok", pending ? pending + " à envoyer" : "Synchronisé ✓");
 }
 async function api(payload){
-  const r = await fetch(S.apiUrl, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ token: S.token }, payload)) });
-  const j = await r.json();
+  // Sans délai maximum, une requête bloquée empêcherait toute synchronisation suivante.
+  const stop = new AbortController(), minuteur = setTimeout(() => stop.abort(), 45000);
+  let j;
+  try{
+    const r = await fetch(S.apiUrl, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ token: S.token }, payload)), signal: stop.signal });
+    j = await r.json();
+  }catch(e){ throw e.name === "AbortError" ? new Error("le Sheet ne répond pas") : e; }
+  finally{ clearTimeout(minuteur); }
   if(!j.ok) throw new Error(j.error || "Erreur serveur");
   return j;
 }
@@ -336,38 +342,79 @@ function payload(b){
   p.totaux = totaux(b); p.lettres = lettresAr(p.totaux.net);
   return p;
 }
-let syncTimer = null, syncing = false;
-function syncSoon(){ clearTimeout(syncTimer); syncTimer = setTimeout(syncAll, 800); refreshSyncLabel(); }
-async function syncAll(manual){
+const SYNC_AUTO = 30000; // relecture du Sheet toutes les 30 s quand l'application est affichée
+let syncTimer = null, syncing = false, relancer = false;
+function syncSoon(){ clearTimeout(syncTimer); syncTimer = setTimeout(() => syncAll(), 800); refreshSyncLabel(); }
+// manual : bouton de synchronisation ; auto : relecture en arrière-plan, sans message en cas d'échec
+async function syncAll(manual, auto){
   if(!S.apiUrl){ if(manual) toast("Ajoutez l'URL de l'API dans Paramètres"); refreshSyncLabel(); return; }
-  if(!navigator.onLine || syncing) { refreshSyncLabel(); return; }
-  syncing = true; setSync("idle", "Envoi…");
+  if(syncing){ if(!auto) relancer = true; return; }
+  if(!navigator.onLine){ refreshSyncLabel(); return; }
+  const aEnvoyer = () => bons.filter(x => x.dirty && !x.exemple);
+  syncing = true; if(!auto || aEnvoyer().length) setSync("idle", "Envoi…");
   try{
-    for(const b of bons.filter(x => x.dirty && !x.exemple)){
-      await api({ action: "save", bon: payload(b) });
-      b.dirty = false; b.historique.forEach(h => h.s = 1); persist();
-    }
+    // On lit d'abord le Sheet : une action faite sur une version dépassée ne doit pas écraser la plus récente.
     await pull();
+    for(const b of aEnvoyer()){
+      const envoye = b.modifie, n = b.historique.length;
+      await api({ action: "save", bon: payload(b) });
+      b.historique.slice(0, n).forEach(h => h.s = 1);
+      if(b.modifie === envoye) b.dirty = false; else relancer = true; // modifié pendant l'envoi
+      persist();
+    }
     syncState = "idle"; refreshSyncLabel();
     if(manual) toast("Synchronisation terminée");
   }catch(e){
-    setSync("err", "Erreur sync"); toast("Synchronisation impossible : " + e.message);
-  }finally{ syncing = false; }
+    setSync("err", "Erreur sync"); if(!auto) toast("Synchronisation impossible : " + e.message);
+  }finally{ syncing = false; if(relancer){ relancer = false; syncSoon(); } }
 }
+const cleEvt = h => [h.date, h.action, h.par].join("|");
+// Événements présents dans l'historique de a mais pas dans celui de b
+function evtsManquants(a, b){ const vus = new Set((b.historique || []).map(cleEvt)); return (a.historique || []).filter(h => !vus.has(cleEvt(h))); }
 async function pull(){
   const j = await api({ action: "list" });
-  let n = 0;
+  let n = 0; const conflits = [];
   (j.bons || []).forEach(r => {
     if(!r || !r.id) return;
     delete r.totaux; delete r.lettres;
-    const l = getBon(r.id);
-    if(!l){ bons.push(Object.assign(r, { dirty: false })); n++; }
-    else if(!l.dirty && (r.modifie || "") > (l.modifie || "")){ Object.assign(l, r, { dirty: false }); n++; }
     if(r.fournisseur && r.fournisseur.nom) fournisseurs[r.fournisseur.nom.trim().toLowerCase()] = r.fournisseur;
+    const l = getBon(r.id);
+    if(!l){ bons.push(Object.assign(r, { dirty: false })); n++; return; }
+    const distants = evtsManquants(r, l), locaux = evtsManquants(l, r);
+    if(l.dirty && !distants.length){
+      // Rien de nouveau dans le Sheet. Ce qu'il contient déjà n'est pas à renvoyer (réponse perdue).
+      const vus = new Set((r.historique || []).map(cleEvt));
+      l.historique.forEach(h => { if(vus.has(cleEvt(h))) h.s = 1; });
+      if(r.modifie === l.modifie) l.dirty = false;
+      return;
+    }
+    if(!l.dirty && r.modifie === l.modifie && r.statut === l.statut) return;
+    if(distants.length && locaux.length) conflits.push({ numero: r.numero, version: r.version, statut: r.statut, autre: distants[distants.length - 1], perdu: locaux });
+    Object.assign(l, r, { dirty: false }); n++;
   });
   bons.sort((a, b) => (b.modifie || "").localeCompare(a.modifie || ""));
-  persist(); if(n && !/^#\/(nouveau|modifier)/.test(location.hash)) route();
+  persist();
+  if(n) rafraichirVue();
+  if(conflits.length) conflitModal(conflits);
 }
+// Réaffiche la page sans perdre la position ni la recherche en cours ; ne touche pas aux formulaires.
+function rafraichirVue(){
+  if(/^#\/(nouveau|modifier|parametres)/.test(location.hash)) return;
+  const y = window.scrollY, q = $("#q"), pos = q && document.activeElement === q ? q.selectionStart : null;
+  route(); window.scrollTo(0, y);
+  if(pos !== null && $("#q")){ $("#q").focus(); $("#q").setSelectionRange(pos, pos); }
+}
+function conflitModal(liste){
+  const m = document.createElement("div"); m.className = "modal";
+  m.innerHTML = `<div class="box"><h3>Action non enregistrée</h3>${liste.map(c => `<p><b>${esc(c.numero)} v${c.version}</b> : ${esc(c.autre.par)} est passé avant vous (« ${esc(c.autre.action)} », ${dtFr(c.autre.date)}).<br>Non retenu sur cet appareil : ${c.perdu.map(h => "« " + esc(h.action) + " »" + (h.commentaire ? " (" + esc(h.commentaire) + ")" : "")).join(", ")}.<br>Statut actuel : ${badge(c.statut)}</p>`).join("")}
+    <p class="hint">Ouvrez le bon pour vérifier son contenu, puis refaites votre action si elle est toujours utile.</p>
+    <div class="row end" style="margin-top:12px"><button class="btn pri" data-x>J'ai compris</button></div></div>`;
+  document.body.appendChild(m);
+  m.querySelector("[data-x]").onclick = () => m.remove();
+}
+const syncAuto = () => { if(S.apiUrl && document.visibilityState === "visible") syncAll(false, true); };
+setInterval(syncAuto, SYNC_AUTO);
+document.addEventListener("visibilitychange", syncAuto);
 window.addEventListener("online", () => syncAll());
 window.addEventListener("offline", refreshSyncLabel);
 
@@ -599,7 +646,8 @@ function validate(b){
   return err;
 }
 function commitDraft(submit){
-  const b = draft;
+  const b = draft, actuel = getBon(b.id);
+  if(actuel && evtsManquants(actuel, b).length) return toast("Ce bon a été modifié sur un autre appareil. Annulez, puis reprenez la modification.");
   b.lignes = b.lignes.filter(l => l.designation.trim() || num(l.qte) * num(l.pu));
   if(!b.lignes.length) b.lignes.push({ code: "", designation: "", unite: "pce", qte: 1, pu: 0, remise: 0 });
   if(submit){ const e = validate(b); if(e.length){ toast("Il manque : " + e.join(", ")); return; } }
@@ -647,6 +695,7 @@ window.addEventListener("resize", fitPreview);
 function reviewModal(b, statut){
   const needComment = statut !== "Approuvé";
   const annuleApprouve = statut === "Annulé" && b.statut === "Approuvé";
+  const ouvertSur = b.modifie;
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="box"><h3>${{ "Approuvé": "Approuver", "À corriger": "Demander une correction", "Rejeté": "Rejeter", "Annulé": "Annuler" }[statut]} · ${esc(b.numero)} v${b.version}</h3>
     ${annuleApprouve ? `<p style="color:var(--bad)">Ce bon a été approuvé par <b>${esc(b.revue.par)}</b> le ${dFr((b.revue.date || "").slice(0, 10))}. L'annulation est définitive. Pensez à prévenir le fournisseur s'il a déjà reçu le bon.</p>` : ""}
@@ -656,6 +705,7 @@ function reviewModal(b, statut){
   document.body.appendChild(m);
   m.querySelector("[data-x]").onclick = () => m.remove();
   m.querySelector("[data-y]").onclick = () => {
+    if(b.modifie !== ouvertSur){ m.remove(); toast("Le bon vient de changer : vérifiez son statut"); return route(); }
     const nom = m.querySelector("#rv-nom").value.trim(), com = m.querySelector("#rv-com").value.trim();
     if(!nom) return toast("Indiquez votre nom");
     if(needComment && !com) return toast("Ajoutez un commentaire");
