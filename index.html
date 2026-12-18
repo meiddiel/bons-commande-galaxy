@@ -623,7 +623,7 @@ function viewDetail(id){
   if(b.statut === "Soumis") A.push(`<button class="btn ok" data-act="review" data-v="Approuvé">Approuver</button>`, `<button class="btn warn" data-act="review" data-v="À corriger">Demander une correction</button>`, `<button class="btn bad" data-act="review" data-v="Rejeté">Rejeter</button>`);
   if(["Approuvé", "Rejeté"].includes(b.statut) && last) A.push(`<button class="btn" data-act="newversion">Nouvelle version</button>`);
   A.push(`<button class="btn" data-act="duplicate">Dupliquer</button>`);
-  if(b.statut !== "Annulé" && b.statut !== "Approuvé") A.push(`<button class="btn bad" data-act="review" data-v="Annulé">Annuler le bon</button>`);
+  if(b.statut !== "Annulé") A.push(`<button class="btn bad" data-act="review" data-v="Annulé">${b.statut === "Approuvé" ? "Annuler le bon approuvé" : "Annuler le bon"}</button>`);
   const versions = bons.filter(x => x.numero === b.numero).sort((a, c) => c.version - a.version);
   $("#view").innerHTML = `
     <div class="card"><div class="row" style="justify-content:space-between"><div>${badge(b.statut)} <span style="color:var(--muted);font-size:13px">${esc(b.fournisseur.nom)} · ${dFr(b.date)}</span></div><div style="font-weight:800;font-size:18px">${fmt(t.net)}</div></div>
@@ -646,10 +646,12 @@ window.addEventListener("resize", fitPreview);
 
 function reviewModal(b, statut){
   const needComment = statut !== "Approuvé";
+  const annuleApprouve = statut === "Annulé" && b.statut === "Approuvé";
   const m = document.createElement("div"); m.className = "modal";
   m.innerHTML = `<div class="box"><h3>${{ "Approuvé": "Approuver", "À corriger": "Demander une correction", "Rejeté": "Rejeter", "Annulé": "Annuler" }[statut]} · ${esc(b.numero)} v${b.version}</h3>
+    ${annuleApprouve ? `<p style="color:var(--bad)">Ce bon a été approuvé par <b>${esc(b.revue.par)}</b> le ${dFr((b.revue.date || "").slice(0, 10))}. L'annulation est définitive. Pensez à prévenir le fournisseur s'il a déjà reçu le bon.</p>` : ""}
     <label>Votre nom</label><input id="rv-nom" value="${esc(S.utilisateur)}">
-    <label style="margin-top:10px">Commentaire${needComment ? " (obligatoire)" : " (facultatif)"}</label><textarea id="rv-com" placeholder="${statut === "À corriger" ? "Ce qu'il faut corriger…" : ""}"></textarea>
+    <label style="margin-top:10px">Commentaire${needComment ? " (obligatoire)" : " (facultatif)"}</label><textarea id="rv-com" placeholder="${statut === "À corriger" ? "Ce qu'il faut corriger…" : statut === "Annulé" ? "Motif de l'annulation…" : ""}"></textarea>
     <div class="row end" style="margin-top:12px"><button class="btn" data-x>Fermer</button><button class="btn ${statut === "Approuvé" ? "ok" : "bad"}" data-y>Confirmer</button></div></div>`;
   document.body.appendChild(m);
   m.querySelector("[data-x]").onclick = () => m.remove();
@@ -659,7 +661,7 @@ function reviewModal(b, statut){
     if(needComment && !com) return toast("Ajoutez un commentaire");
     if(nom !== S.utilisateur){ S.utilisateur = nom; saveSettings(); }
     b.statut = statut; b.revue = { commentaire: com, par: nom, date: nowIso() };
-    logEvt(b, statut === "Annulé" ? "Annulé" : statut === "Approuvé" ? "Approuvé" : statut === "Rejeté" ? "Rejeté" : "Correction demandée", com);
+    logEvt(b, annuleApprouve ? "Annulé après approbation" : statut === "Annulé" ? "Annulé" : statut === "Approuvé" ? "Approuvé" : statut === "Rejeté" ? "Rejeté" : "Correction demandée", com);
     upsert(b); m.remove(); toast("Statut : " + statut); route();
   };
 }

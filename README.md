@@ -43,6 +43,7 @@ Après une mise à jour des fichiers, changez `VERSION` dans `sw.js` pour forcer
 
 - Un bon *À corriger* redevient modifiable, avec le commentaire du réviseur affiché en haut.
 - Un bon *Approuvé* est verrouillé. Pour le changer, utilisez **Nouvelle version** : la v2 reprend le même numéro et la v1 reste dans l'historique.
+- Un bon *Approuvé* peut être annulé avec **Annuler le bon approuvé** (nom et motif obligatoires). L'annulation est définitive : le tampon disparaît, *ANNULÉ* s'imprime en filigrane et le `Journal` garde la trace de l'approbation et de l'annulation.
 - Chaque action (création, soumission, revue) est enregistrée dans l'onglet `Journal`, avec l'auteur et le commentaire.
 
 **Impression** : bouton *Imprimer / PDF*, sur une page A4. Les mentions *BROUILLON*, *EN REVUE*, *REJETÉ* ou *ANNULÉ* s'impriment en filigrane. Un bon approuvé porte un tampon avec le nom et la date. Pensez à cocher « Graphiques d'arrière-plan » dans la boîte d'impression si les couleurs n'apparaissent pas.
